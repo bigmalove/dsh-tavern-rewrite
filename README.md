@@ -6,6 +6,8 @@ GitHub：<https://github.com/bigmalove/dsh-tavern-rewrite>
 
 这是独立维护的插件仓库（原在 `dsh-tavern/examples/` 下，已移出，不占用本体仓库的提交）。内部包名和安装目录仍用 `dsh-tavern-rewrite`，界面显示为「revnovel润色」。
 
+> 0.4.4：修插件面板在手机上看不全——面板原来是一整块 grid，高度超出屏幕后没有可滚动的容器，手机上滑不动、下半截（保存按钮、最近的润色）点不到。现在包一层 `overflow-y: auto` + `-webkit-overflow-scrolling: touch` + `touch-action: pan-y` 的滚动容器，底部留 `env(safe-area-inset-bottom)` 的安全区间距；同时把「API 密钥」从面板最底部提到最顶部，装完刷新页面第一眼就能配密钥、不用先把面板滚到底。窄屏下输入框补了 `minWidth: 0`，不再把行撑出屏幕。
+>
 > 0.4.3：适配改写台新模型 `rewrite4-27B`（及后续 `rewrite5+` 代际）——默认模型升级为 `rewrite4-27B`，旧配置里的 `rewrite3-27B` 与带 `/` 的托管组合模型名自动迁移；`resolveGates`、`maxTokensFor`、`usePrefill` 改为按改写代际匹配（不再写死 `/rewrite3/i`，避免把 `rewrite4-27B` 错当成旧版忠实润色模型导致阈值错配、思考余量截断和误发 `assistant` 预填），推理模型输出上限放宽至 8192；遇到服务端换代返回的 `503 model_offline` 时也会自动查询 `/v1/models` 切换在线模型并缓存新模型名。
 >
 > 0.4.2：修「正常改写被整段丢弃」——`off-topic` 闸门原来写死 recall 0.65 / precision 0.55 / ratio 1.45，是按「忠实润色」模型定的；而改写台现在的 `rewrite3-27B` 是降重改写模型，400–800 字中文正文实测 recall 稳定在 0.40–0.70、ratio 0.97–1.91，正常输出必然被判跑题，`stats.polished` 长期为 0。现在阈值按模型族给默认值（`rewrite3-27B` → 0.40 / 0.30 / 2.20，只润色模型 → 0.65 / 0.55 / 1.45）并可在面板逐项覆盖；偏离与掺入改成联合判定（两项同时不达标才丢段）；判偏离后的重试改成升温换采样（实测降温三次 recall 一路下降）；三次都只差一点时保留最接近的一版并标「放宽」；不足 `minChars` 的尾巴并进前一段，不再出现「前两段润色、尾巴是原文」的拼接正文。
@@ -60,7 +62,7 @@ DSH_TAVERN_PLUGIN_DIR=/path/to/plugins/dsh-tavern-rewrite npm run install:tavern
 
 脚本只更新代码和说明，**不会覆盖目标目录已有的 `config.json`**。
 
-装好后刷新 Tavern 页面，先到 [revnovel.org/keys](https://revnovel.org/keys) 用 Discord 登录后创建 `sk-rw-…` 密钥（本插件仅调用裸改写模型，无需托管云端 key），再打开侧栏「revnovel润色」，把 API 密钥粘贴到「API 密钥」里点「保存密钥」。密钥保存在 DSH 凭据 `DSH_TAVERN_REWRITE_API_KEY` 中。
+装好后刷新 Tavern 页面，先到 [revnovel.org/keys](https://revnovel.org/keys) 用 Discord 登录后创建 `sk-rw-…` 密钥（本插件仅调用裸改写模型，无需托管云端 key），再打开侧栏「revnovel润色」，把 API 密钥粘贴到面板最顶部的「API 密钥」里点「保存密钥」。密钥保存在 DSH 凭据 `DSH_TAVERN_REWRITE_API_KEY` 中。
 
 `config.json` 是可选的非密钥配置（参考 `config.example.json`），只放服务地址、模型、温度这些：
 
