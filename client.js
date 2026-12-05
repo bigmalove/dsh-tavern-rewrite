@@ -37,9 +37,22 @@ window.__ModuleLoader__.load({
     }
 
     const styles = {
-      panel: { display: 'grid', gap: '12px', padding: '2px', fontSize: '13px', lineHeight: 1.55 },
+      scroll: {
+        flex: '1 1 auto',
+        height: '100%',
+        maxHeight: '100%',
+        minHeight: 0,
+        overflowY: 'auto',
+        overflowX: 'hidden',
+        WebkitOverflowScrolling: 'touch',
+        overscrollBehavior: 'contain',
+        touchAction: 'pan-y',
+        boxSizing: 'border-box',
+        padding: '8px 10px calc(24px + env(safe-area-inset-bottom, 0px))'
+      },
+      panel: { display: 'grid', gap: '12px', alignContent: 'start', fontSize: '13px', lineHeight: 1.55 },
       hint: { color: 'var(--dsh-text-secondary, #8a8a8a)', fontSize: '12px' },
-      label: { display: 'grid', gap: '4px', color: 'var(--dsh-text-secondary, #8a8a8a)' },
+      label: { display: 'grid', gap: '4px', minWidth: 0, color: 'var(--dsh-text-secondary, #8a8a8a)' },
       input: {
         width: '100%', boxSizing: 'border-box', padding: '6px 8px', borderRadius: '6px',
         border: '1px solid rgba(127,127,127,.35)', background: 'transparent',
@@ -225,14 +238,14 @@ window.__ModuleLoader__.load({
         }
       }
 
-      if (loading && !form) return h('div', { style: styles.panel }, h('div', { style: styles.hint }, '正在读取设置…'))
-      if (!form) return h('div', { style: styles.panel }, h('div', { style: styles.error }, error || '读取设置失败'), h('button', { type: 'button', style: styles.button, onClick: refresh }, '重试'))
+      if (loading && !form) return h('div', { style: styles.scroll }, h('div', { style: styles.panel }, h('div', { style: styles.hint }, '正在读取设置…')))
+      if (!form) return h('div', { style: styles.scroll }, h('div', { style: styles.panel }, h('div', { style: styles.error }, error || '读取设置失败'), h('button', { type: 'button', style: styles.button, onClick: refresh }, '重试')))
 
       const key = state?.key || { configured: false, source: '' }
       const recent = state?.recent || []
       const field = (label, input) => h('label', { style: styles.label }, label, input)
 
-      return h('div', { style: styles.panel },
+      return h('div', { style: styles.scroll }, h('div', { style: styles.panel },
         h('div', null,
           h('div', { style: styles.sectionTitle }, 'revnovel润色'),
           h('div', { style: styles.hint }, '正文一边写一边润：每写满一段就先送去改写、再显示，玩家看到的始终是润色版；关掉这一项则回到结算后整段替换。HTML 状态栏、代码块、插件标记原样保留；不足 400 字的段落不润色。')
@@ -258,47 +271,60 @@ window.__ModuleLoader__.load({
         ),
         error ? h('div', { style: styles.error }, error) : null,
         notice ? h('div', { style: styles.notice }, notice) : null,
-        !key.configured ? h('div', { style: styles.warn }, '还没有配置 API 密钥：把 sk-rw-… 粘贴到下面并保存。') : null,
+        !key.configured ? h('div', { style: styles.warn }, '还没有配置 API 密钥：把 sk-rw-… 粘贴到下方输入框并保存。') : null,
+        h('div', { style: styles.label }, 'API 密钥',
+          h('div', { style: styles.row },
+            h('input', {
+              style: { ...styles.input, flex: '1 1 180px', minWidth: 0 }, type: 'password', value: apiKey,
+              onChange: event => setApiKey(event.target.value),
+              placeholder: key.configured ? '已配置，留空不修改' : 'sk-rw-…',
+              onKeyDown: event => { if (event.key === 'Enter') void saveKey(false) }
+            }),
+            h('button', { type: 'button', style: styles.buttonPrimary, disabled: Boolean(busy), onClick: () => saveKey(false) }, busy === 'key' ? '保存中…' : '保存密钥'),
+            h('button', { type: 'button', style: styles.button, disabled: Boolean(busy) || !key.configured, onClick: () => saveKey(true) }, busy === 'clear' ? '清除中…' : '清除凭据里的密钥')
+          ),
+          h('span', { style: styles.hint }, '密钥保存在 DSH 凭据里；可在 ', h('a', { href: KEYS_PAGE, target: '_blank', rel: 'noreferrer noopener', style: styles.link }, 'revnovel.org/keys'), ' 创建 sk-rw-… 密钥。')
+        ),
         h('div', { style: styles.row },
-          h('div', { style: { flex: '1 1 260px' } }, field('服务地址', h('input', {
+          h('div', { style: { flex: '1 1 220px', minWidth: 0 } }, field('服务地址', h('input', {
             style: styles.input, value: form.baseURL,
             onChange: event => update('baseURL', event.target.value),
             placeholder: 'https://revnovel.org/rw'
           }))),
-          h('div', { style: { flex: '1 1 220px' } }, field('模型', h('input', {
+          h('div', { style: { flex: '1 1 180px', minWidth: 0 } }, field('模型', h('input', {
             style: styles.input, value: form.model,
             onChange: event => update('model', event.target.value),
             placeholder: 'rewrite4-27B'
           })))
         ),
         h('div', { style: styles.row },
-          h('div', { style: { flex: '1 1 130px' } }, field('温度（0.5–0.8；太低会原样回显）', h('input', {
+          h('div', { style: { flex: '1 1 130px', minWidth: 0 } }, field('温度（0.5–0.8；太低会原样回显）', h('input', {
             style: styles.input, type: 'number', min: 0, max: 1, step: 0.05, value: form.temperature,
             onChange: event => update('temperature', event.target.value)
           }))),
-          h('div', { style: { flex: '1 1 130px' } }, field('单段目标字数', h('input', {
+          h('div', { style: { flex: '1 1 130px', minWidth: 0 } }, field('单段目标字数', h('input', {
             style: styles.input, type: 'number', min: 400, max: 2000, step: 50, value: form.maxChars,
             onChange: event => update('maxChars', event.target.value)
           }))),
-          h('div', { style: { flex: '1 1 110px' } }, field('并发送稿数', h('input', {
+          h('div', { style: { flex: '1 1 110px', minWidth: 0 } }, field('并发送稿数', h('input', {
             style: styles.input, type: 'number', min: 1, max: 4, step: 1, value: form.concurrency,
             onChange: event => update('concurrency', event.target.value)
           }))),
-          h('div', { style: { flex: '1 1 130px' } }, field('流式起改字数', h('input', {
+          h('div', { style: { flex: '1 1 130px', minWidth: 0 } }, field('流式起改字数', h('input', {
             style: styles.input, type: 'number', min: 400, max: 2000, step: 50, value: form.streamMinChars,
             onChange: event => update('streamMinChars', event.target.value)
           })))
         ),
         h('div', { style: styles.row },
-          h('div', { style: { flex: '1 1 130px' } }, field('偏离阈值 recall', h('input', {
+          h('div', { style: { flex: '1 1 130px', minWidth: 0 } }, field('偏离阈值 recall', h('input', {
             style: styles.input, type: 'number', min: 0.05, max: 0.95, step: 0.05, value: form.recallMin,
             placeholder: '自动 0.40', onChange: event => update('recallMin', event.target.value)
           }))),
-          h('div', { style: { flex: '1 1 130px' } }, field('掺入阈值 precision', h('input', {
+          h('div', { style: { flex: '1 1 130px', minWidth: 0 } }, field('掺入阈值 precision', h('input', {
             style: styles.input, type: 'number', min: 0.05, max: 0.95, step: 0.05, value: form.precisionMin,
             placeholder: '自动 0.30', onChange: event => update('precisionMin', event.target.value)
           }))),
-          h('div', { style: { flex: '1 1 130px' } }, field('长度上限 ratio', h('input', {
+          h('div', { style: { flex: '1 1 130px', minWidth: 0 } }, field('长度上限 ratio', h('input', {
             style: styles.input, type: 'number', min: 1.1, max: 3, step: 0.1, value: form.ratioMax,
             placeholder: '自动 2.20', onChange: event => update('ratioMax', event.target.value)
           })))
@@ -309,19 +335,6 @@ window.__ModuleLoader__.load({
           h('button', { type: 'button', style: styles.button, disabled: Boolean(busy), onClick: test }, busy === 'test' ? '测试中…' : '测试连接'),
           h('button', { type: 'button', style: styles.button, disabled: Boolean(busy) || !gameId, onClick: polish }, busy === 'polish' ? '润色中…' : '润色当前这一轮'),
           h('button', { type: 'button', style: styles.button, disabled: Boolean(busy), onClick: refresh }, '刷新')
-        ),
-        h('div', { style: styles.label }, 'API 密钥',
-          h('div', { style: styles.row },
-            h('input', {
-              style: { ...styles.input, flex: '1 1 240px' }, type: 'password', value: apiKey,
-              onChange: event => setApiKey(event.target.value),
-              placeholder: key.configured ? '已配置，留空不修改' : 'sk-rw-…',
-              onKeyDown: event => { if (event.key === 'Enter') void saveKey(false) }
-            }),
-            h('button', { type: 'button', style: styles.button, disabled: Boolean(busy), onClick: () => saveKey(false) }, busy === 'key' ? '保存中…' : '保存密钥'),
-            h('button', { type: 'button', style: styles.button, disabled: Boolean(busy) || !key.configured, onClick: () => saveKey(true) }, busy === 'clear' ? '清除中…' : '清除凭据里的密钥')
-          ),
-          h('span', { style: styles.hint }, '密钥保存在 DSH 凭据里；可在 ', h('a', { href: KEYS_PAGE, target: '_blank', rel: 'noreferrer noopener', style: styles.link }, 'revnovel.org/keys'), ' 创建 sk-rw-… 密钥。')
         ),
         h('div', { style: styles.sectionTitle }, '最近的润色'),
         recent.length
@@ -337,7 +350,7 @@ window.__ModuleLoader__.load({
           )))
           : h('div', { style: styles.hint }, '还没有记录'),
         h('div', { style: styles.hint }, '作者 Discord：', h('a', { href: DISCORD, target: '_blank', rel: 'noreferrer noopener', style: styles.link }, '加入频道'))
-      )
+      ))
     }
 
     return {
