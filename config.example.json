@@ -1,7 +1,7 @@
 {
   "auto": true,
   "baseURL": "https://revnovel.org/rw",
-  "model": "rewrite3-27B",
+  "model": "rewrite4-27B",
   "temperature": 0.6,
   "maxChars": 1000,
   "minChars": 400,

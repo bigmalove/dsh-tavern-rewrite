@@ -268,7 +268,7 @@ window.__ModuleLoader__.load({
           h('div', { style: { flex: '1 1 220px' } }, field('模型', h('input', {
             style: styles.input, value: form.model,
             onChange: event => update('model', event.target.value),
-            placeholder: 'rewrite3-27B'
+            placeholder: 'rewrite4-27B'
           })))
         ),
         h('div', { style: styles.row },
@@ -303,7 +303,7 @@ window.__ModuleLoader__.load({
             placeholder: '自动 2.20', onChange: event => update('ratioMax', event.target.value)
           })))
         ),
-        h('div', { style: styles.hint }, '校验阈值留空就按模型自动：rewrite3-27B 用 0.40 / 0.30 / 2.20（实测 recall 0.40–0.70、ratio 0.97–1.91），只润色不改写的旧模型用 0.65 / 0.55 / 1.45。偏离与掺入是联合判定——只有两项同时不达标才整段丢弃。'),
+        h('div', { style: styles.hint }, '校验阈值留空就按模型自动：rewrite3/rewrite4 等新版改写模型用 0.40 / 0.30 / 2.20，只润色不改写的旧模型用 0.65 / 0.55 / 1.45。偏离与掺入是联合判定——只有两项同时不达标才整段丢弃。'),
         h('div', { style: styles.row },
           h('button', { type: 'button', style: styles.buttonPrimary, disabled: Boolean(busy), onClick: save }, busy === 'save' ? '保存中…' : '保存设置'),
           h('button', { type: 'button', style: styles.button, disabled: Boolean(busy), onClick: test }, busy === 'test' ? '测试中…' : '测试连接'),

@@ -75,7 +75,7 @@ function streamHarness({ transform = text => text.replace(/忽然/g, '突然'), 
 
   const fetchImpl = async (url, init = {}) => {
     const path = new URL(String(url)).pathname
-    if (path.endsWith('/v1/models')) return jsonResponse({ object: 'list', data: [{ id: 'rewrite3-27B' }] })
+    if (path.endsWith('/v1/models')) return jsonResponse({ object: 'list', data: [{ id: 'rewrite4-27B' }] })
     if (!path.endsWith('/v1/chat/completions')) return new Response('not found', { status: 404 })
     const body = JSON.parse(init.body)
     requests.push(body)
@@ -106,7 +106,7 @@ function streamHarness({ transform = text => text.replace(/忽然/g, '突然'), 
 
 test('插件：默认注册流式改写器，并真的走润色 API', async () => {
   const h = streamHarness()
-  await createPlugin({ fetchImpl: h.fetchImpl, readConfig: async () => ({ baseURL: 'https://example.test', model: 'rewrite3-27B' }) }).apply(h.ctx)
+  await createPlugin({ fetchImpl: h.fetchImpl, readConfig: async () => ({ baseURL: 'https://example.test', model: 'rewrite4-27B' }) }).apply(h.ctx)
   assert.equal(h.rewriters.length, 1)
   const output = await h.rewriters[0].rewrite(NARRATION, { sessionId: 'game-1', turn: 2 })
   assert.ok(output.includes('突然'))
@@ -115,7 +115,7 @@ test('插件：默认注册流式改写器，并真的走润色 API', async () =
 
 test('插件：流式改写过的轮次在结算时不再整段重写', async () => {
   const h = streamHarness()
-  await createPlugin({ fetchImpl: h.fetchImpl, readConfig: async () => ({ baseURL: 'https://example.test', model: 'rewrite3-27B' }) }).apply(h.ctx)
+  await createPlugin({ fetchImpl: h.fetchImpl, readConfig: async () => ({ baseURL: 'https://example.test', model: 'rewrite4-27B' }) }).apply(h.ctx)
   await h.rewriters[0].rewrite(NARRATION, { sessionId: 'game-1', turn: 2 })
   await h.settled[0]({ gameId: 'game-1', turn: 2, textVersion: 'v1', rawText: h.current.rawText, text: h.current.text })
   assert.equal(h.edits.length, 0)
@@ -123,13 +123,13 @@ test('插件：流式改写过的轮次在结算时不再整段重写', async ()
 
 test('插件：关闭流式润色后不注册改写器', async () => {
   const h = streamHarness({ stream: false })
-  await createPlugin({ fetchImpl: h.fetchImpl, readConfig: async () => ({ baseURL: 'https://example.test', model: 'rewrite3-27B' }) }).apply(h.ctx)
+  await createPlugin({ fetchImpl: h.fetchImpl, readConfig: async () => ({ baseURL: 'https://example.test', model: 'rewrite4-27B' }) }).apply(h.ctx)
   assert.equal(h.rewriters.length, 0)
 })
 
 test('面板状态：报告流式润色是否被宿主支持并在生效', async () => {
   const h = streamHarness()
-  await createPlugin({ fetchImpl: h.fetchImpl, readConfig: async () => ({ baseURL: 'https://example.test', model: 'rewrite3-27B' }) }).apply(h.ctx)
+  await createPlugin({ fetchImpl: h.fetchImpl, readConfig: async () => ({ baseURL: 'https://example.test', model: 'rewrite4-27B' }) }).apply(h.ctx)
   const state = await h.handlers.get('dsh-tavern-rewrite/state')()
   assert.equal(state.stream.supported, true)
   assert.equal(state.stream.active, true)
@@ -139,7 +139,7 @@ test('面板状态：报告流式润色是否被宿主支持并在生效', async
 test('旧宿主没有 replyRewriter 时：面板如实报告不支持，也不注册', async () => {
   const h = streamHarness()
   delete h.tavern.replyRewriter
-  await createPlugin({ fetchImpl: h.fetchImpl, readConfig: async () => ({ baseURL: 'https://example.test', model: 'rewrite3-27B' }) }).apply(h.ctx)
+  await createPlugin({ fetchImpl: h.fetchImpl, readConfig: async () => ({ baseURL: 'https://example.test', model: 'rewrite4-27B' }) }).apply(h.ctx)
   const state = await h.handlers.get('dsh-tavern-rewrite/state')()
   assert.equal(state.stream.supported, false)
   assert.equal(state.stream.active, false)

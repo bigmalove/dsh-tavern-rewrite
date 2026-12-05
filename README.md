@@ -6,6 +6,8 @@ GitHub：<https://github.com/bigmalove/dsh-tavern-rewrite>
 
 这是独立维护的插件仓库（原在 `dsh-tavern/examples/` 下，已移出，不占用本体仓库的提交）。内部包名和安装目录仍用 `dsh-tavern-rewrite`，界面显示为「revnovel润色」。
 
+> 0.4.3：适配改写台新模型 `rewrite4-27B`（及后续 `rewrite5+` 代际）——默认模型升级为 `rewrite4-27B`，旧配置里的 `rewrite3-27B` 与带 `/` 的托管组合模型名自动迁移；`resolveGates`、`maxTokensFor`、`usePrefill` 改为按改写代际匹配（不再写死 `/rewrite3/i`，避免把 `rewrite4-27B` 错当成旧版忠实润色模型导致阈值错配、思考余量截断和误发 `assistant` 预填），推理模型输出上限放宽至 8192；遇到服务端换代返回的 `503 model_offline` 时也会自动查询 `/v1/models` 切换在线模型并缓存新模型名。
+>
 > 0.4.2：修「正常改写被整段丢弃」——`off-topic` 闸门原来写死 recall 0.65 / precision 0.55 / ratio 1.45，是按「忠实润色」模型定的；而改写台现在的 `rewrite3-27B` 是降重改写模型，400–800 字中文正文实测 recall 稳定在 0.40–0.70、ratio 0.97–1.91，正常输出必然被判跑题，`stats.polished` 长期为 0。现在阈值按模型族给默认值（`rewrite3-27B` → 0.40 / 0.30 / 2.20，只润色模型 → 0.65 / 0.55 / 1.45）并可在面板逐项覆盖；偏离与掺入改成联合判定（两项同时不达标才丢段）；判偏离后的重试改成升温换采样（实测降温三次 recall 一路下降）；三次都只差一点时保留最接近的一版并标「放宽」；不足 `minChars` 的尾巴并进前一段，不再出现「前两段润色、尾巴是原文」的拼接正文。
 >
 > 0.4.1：发包卫生补丁——`config.example.json` 补上 0.4.0 新增的 `stream` / `streamMinChars`（原先示例里没有，照抄会以为流式开关不存在）；新增 `tests/version.test.mjs` 把 `package.json` 版本、请求 `User-Agent` 版本、README 顶部版本说明绑在一起校验，`config.example.json` 的字段也必须存在于默认设置里，漏改一处测试就红；README 的发布流程改成可照抄的步骤，`npm test` 覆盖范围同步更新。
@@ -22,7 +24,7 @@ GitHub：<https://github.com/bigmalove/dsh-tavern-rewrite>
 2. **关掉流式后**：后台结算开始时，插件的结算任务（`parallel` 阶段）先并行润色这一轮；正文写完、结算结束后再调用 `editTurn` 替换。
 3. 润色只改**文字段落**：HTML 状态栏、`details`、表格、```html 围栏、脚本整块原样保留；插件标记（`image###…###`）、URL、行内代码、宏、叙事标签会先换成占位符，回来再还原；MVU 的 `<UpdateVariable>` / `<InitVar>` 变量块整块跳过。提交前会做一次结构自检，HTML 有任何变化就放弃这次润色，保留原文。
 4. 改写台要求输入至少 400 字、最多 20000 字。插件按 1000 字左右切段（可在面板里调），每段单独调用；不足 400 字的尾巴会并进前一段（允许略超单段目标字数，最多到 2 倍、1800 字封顶），不会出现「前两段是润色后的文风、尾巴是原文」的拼接。正文整体不足 400 字时这一轮不润色。
-5. `rewrite3-27B` 直接接收整段 `user` 正文即可改写（发 `assistant` 预填反而会触发续写）；自部署旧版 `v12` 模型仍保留 `assistant` 预填兜底。输出统一做校验：长度比例、和原文的二字组重合度（recall / precision）、复读、是否被截断、占位符是否丢失/新增、结尾标点。阈值按模型族给默认值：`rewrite3-27B` 用 0.40 / 0.30 / 2.20，只润色不改写的模型用 0.65 / 0.55 / 1.45，面板里可以逐项覆盖。偏离（recall）和掺入（precision）是**联合判定**：只有两项同时不达标才整段丢弃，单道偏低不再单独否决。不合格会升温重试（降温只会把模型锁在「规规矩矩逐句换词」上，实测字面重合反而更低），最多 3 次；三次都只差一点时保留最接近的一版，面板里标「放宽」。硬伤（结构变化、占位符丢失、截断、复读、自造标题）仍然整段保留原文。
+5. `rewrite4-27B`（及 `rewrite3+` 代际）直接接收整段 `user` 正文即可改写（发 `assistant` 预填会触发续写或异常）；自部署旧版 `v12` 模型仍保留 `assistant` 预填兜底。输出统一做校验：长度比例、和原文的二字组重合度（recall / precision）、复读、是否被截断、占位符是否丢失/新增、结尾标点。阈值按模型族给默认值：`rewrite3/rewrite4` 等新版改写模型用 0.40 / 0.30 / 2.20，只润色不改写的旧模型用 0.65 / 0.55 / 1.45，面板里可以逐项覆盖。偏离（recall）和掺入（precision）是**联合判定**：只有两项同时不达标才整段丢弃，单道偏低不再单独否决。不合格会升温重试（降温只会把模型锁在「规规矩矩逐句换词」上，实测字面重合反而更低），最多 3 次；三次都只差一点时保留最接近的一版，面板里标「放宽」。硬伤（结构变化、占位符丢失、截断、复读、自造标题）仍然整段保留原文。
 6. `editTurn` 会再触发一次 `onTurnSettled`。插件用 `textVersion`、润色文本哈希和 `onTimelineChanged` 的 `edit/regenerate` 事件做防循环，不会反复润色。玩家手动编辑过的正文也不会被自动覆盖。
 7. 面板里有「自动润色」总开关；每局也可以在「本局设置 → revnovel润色」里单独关闭。输入框上方的「revnovel润色」按钮可以手动重跑当前这一轮。
 8. 改写台后端模型没接上时会返回 `【mock 模式：模型未接入，以下为原文回显】` 加原文。插件把它当成上游不可用：**不替换正文**，在面板里记一条「改写台处于 mock 模式」，并在这之后 2 分钟内直接跳过自动润色（手动按钮仍会重试）。面板的「测试连接」也能提前发现这种状态。
@@ -65,7 +67,7 @@ DSH_TAVERN_PLUGIN_DIR=/path/to/plugins/dsh-tavern-rewrite npm run install:tavern
 ```json
 {
   "baseURL": "https://revnovel.org/rw",
-  "model": "rewrite3-27B",
+  "model": "rewrite4-27B",
   "temperature": 0.6,
   "maxChars": 1000,
   "stream": true,
@@ -84,13 +86,13 @@ DSH_TAVERN_PLUGIN_DIR=/path/to/plugins/dsh-tavern-rewrite npm run install:tavern
 |---|---|---|
 | `auto` | `true` | 自动润色总开关；面板里也有勾选框 |
 | `baseURL` | `https://revnovel.org/rw` | 裸改写服务地址，不带 `/v1`；直接贴 `revnovel.org/keys` 或根域名也会自动归一到 `/rw`；旧的 `rewrite.revnovel.org` 会自动迁移 |
-| `model` | `rewrite3-27B` | 默认润色模型；旧配置里的 v9/v12 或带 `/` 的云端组合模型名会自动迁移，服务端换模型时也会用 `/v1/models` 自动切换 |
+| `model` | `rewrite4-27B` | 默认润色模型；旧配置里的 v9/v12/`rewrite3-27B` 或带 `/` 的云端组合模型名会自动迁移，服务端换模型返回 `model_not_found` 或 `model_offline` 时也会用 `/v1/models` 自动切换 |
 | `temperature` | `0.6` | 建议 0.5–0.8；太低会原样回显，太高容易加戏或复读 |
 | `maxChars` | `1000` | 单次送进 API 的目标字数；400–2000。不足 `minChars` 的尾巴会并入前一段，实际单段可能到 2 倍（1800 字封顶） |
 | `minChars` | `400` | 低于这个字数不送；改写台自己也会拒绝 |
-| `recallMin` | 自动 | 与原文二字组重合度（recall）下限。`null` / 空 = 按模型：`rewrite3-27B` 0.40，只润色模型 0.65 |
-| `precisionMin` | 自动 | 输出里有多少二字组来自原文（precision）的下限。`rewrite3-27B` 0.30，只润色模型 0.55 |
-| `ratioMax` | 自动 | 输出字数相对原文的上限。`rewrite3-27B` 2.20，只润色模型 1.45；超过软上限 1.5 倍直接判失败（不保留候选） |
+| `recallMin` | 自动 | 与原文二字组重合度（recall）下限。`null` / 空 = 按模型：`rewrite3/rewrite4` 等新版改写模型 0.40，只润色旧模型 0.65 |
+| `precisionMin` | 自动 | 输出里有多少二字组来自原文（precision）的下限。`rewrite3/rewrite4` 等新版改写模型 0.30，只润色旧模型 0.55 |
+| `ratioMax` | 自动 | 输出字数相对原文的上限。`rewrite3/rewrite4` 等新版改写模型 2.20，只润色旧模型 1.45；超过软上限 1.5 倍直接判失败（不保留候选） |
 | `stream` | `true` | 正文边写边润；关掉则退回结算后整段替换 |
 | `streamMinChars` | `500` | 流式时一段攒到多少字才送去改写；400–2000，改写台最低收 400 |
 | `concurrency` | `2` | 同时发几段；1–4 |
@@ -102,7 +104,7 @@ DSH_TAVERN_PLUGIN_DIR=/path/to/plugins/dsh-tavern-rewrite npm run install:tavern
 ## 改写台 API 备忘（2026-11 新版）
 
 - 密钥页面在 `https://revnovel.org/keys`（需要 Discord 登录，仅限「类脑」服务器成员），创建 `sk-rw-…` 密钥即可使用，不需要托管云端模型 key。
-- 本插件对接的是裸改写模型端点 `https://revnovel.org/rw/v1`（旧的 `rewrite.revnovel.org` 已下线）。`GET /rw/v1/models` 需要带鉴权头，当前返回 `rewrite3-27B`。
+- 本插件对接的是裸改写模型端点 `https://revnovel.org/rw/v1`（旧的 `rewrite.revnovel.org` 已下线）。`GET /rw/v1/models` 需要带鉴权头，当前返回 `rewrite4-27B`。
 - 调用方式：`POST /rw/v1/chat/completions`，`Authorization: Bearer sk-rw-…`（也支持 `X-API-Key`）。用 `curl`/Node 时记得带 `User-Agent`，Cloudflare 会拦默认 UA。
 - 后端健康检查：`GET https://revnovel.org/health` 返回 `{"ok":true,"service":"revnovel-site","version":"0.1.0"}`（兼容旧版/自部署服务的 `/api/health`）。面板的「测试连接」会同时拉取 `/v1/models` 与健康状态。
 - 0.4.0 起，Tavern 插件接口 v8 提供 `tavern.replyRewriter()`：插件能拿到正文 token 流，按段落改写后再交给前端和存档，所以默认就是「边写边润」。工具提交模式（`storyOutputToolCall`）的正文在工具参数里，仍只能走结算后的 `editTurn`。
@@ -114,7 +116,7 @@ DSH_TAVERN_PLUGIN_DIR=/path/to/plugins/dsh-tavern-rewrite npm run install:tavern
 ## 已知限制
 
 - **正文不足 400 字**：改写台直接拒绝，插件会跳过并在面板里记一条「跳过」。
-- **改写模型和润色模型不是一回事**：`rewrite3-27B` 会换词、改句式、补写描写，正常输出和原文的二字组重合度只有 0.40–0.70；旧版写死的 0.65 / 0.55 / 1.45 是按「忠实润色」模型定的，会把正常输出整段丢掉（面板显示「偏离原文」，`stats.polished` 恒为 0）。0.4.2 起阈值按模型族自动给，也能在面板里改三个数字；自定义模型名里不含 `rewrite3` 时按「只润色」的严格阈值处理。
+- **改写模型和润色模型不是一回事**：`rewrite3/rewrite4` 等新版改写模型会换词、改句式、补写描写，正常输出和原文的二字组重合度通常在 0.40–0.75；旧版写死的 0.65 / 0.55 / 1.45 是按「忠实润色」模型定的，会把正常输出整段丢掉（面板显示「偏离原文」，`stats.polished` 恒为 0）。0.4.2 起阈值按模型族自动给，0.4.3 起按代际匹配 `rewrite3/rewrite4/rewrite5+`，也能在面板里改三个数字；自定义模型名不匹配新版改写代际时按「只润色」的严格阈值处理。
 - **v12 偶尔续写或原样回显**：这是服务端模型状态。插件会校验并重试，仍不合格就保留原文，不会把续写或回显写进正文；面板里会记「偏离原文」「原样返回」等原因，稍后手动重试即可。
 - **行内 HTML**：像 `<b>她的声音很轻。</b>` 这种夹在句子中间的标签必须原样保留，插件会把它当成分段边界。标签前后的文字如果各自不足 400 字，就不润色；不会为了润色去改 HTML。
 - **插件标记在句子中间**：标记会换成占位符；模型如果弄丢占位符，这一段就跳过。像 `image###…###` 这样单独一行的标记通常能保留。
@@ -125,7 +127,7 @@ DSH_TAVERN_PLUGIN_DIR=/path/to/plugins/dsh-tavern-rewrite npm run install:tavern
 - **需要宿主 v8**：旧版 Tavern（插件接口 7 及以下）没有 `replyRewriter`，插件会自动退回结算后整段替换。
 - **开场白不自动润色**：`onTurnSettled` 不为开场白发通知；如果开场白是最新一轮，可以手动点「revnovel润色」补一次。
 - **改写台处于 mock 模式**：这是服务端状态，插件无法绕过。此时这一轮保持原文，等改写台恢复后再手动点一次即可。
-- **服务端换模型**：默认模型是 `rewrite3-27B`；如果以后 `/v1/models` 再换 id，插件会在 `404 model_not_found` 时自动取列表里的第一个模型重试，但面板里的「模型」字段不会自动改写，建议点一次「测试连接」确认。
+- **服务端换模型**：默认模型是 `rewrite4-27B`；如果以后 `/v1/models` 再换 id，插件会在 `404 model_not_found` 或 `503 model_offline` 时自动取列表里的在线模型重试并记住新 id，但面板里的「模型」字段不会自动改写，建议点一次「测试连接」确认。
 
 ## 测试
 

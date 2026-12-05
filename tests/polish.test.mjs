@@ -7,6 +7,7 @@ import {
   bigramRecall,
   buildChunks,
   ensureOpening,
+  isRewriteGenerationModel,
   relaxedAcceptable,
   resolveGates,
   prefillAnchor,
@@ -273,11 +274,13 @@ test('整轮润色：自部署模型服务端不接受预填时退回无预填�
   assert.ok(result.text.includes('突然'))
 })
 
-test('整轮润色：rewrite3-27B 不发送 assistant 预填，遇 model_offline 立即终止', async () => {
+test('整轮润色：rewrite4-27B 不发送 assistant 预填、给足推理 maxTokens，遇 model_offline 立即终止', async () => {
   const prefills = []
+  const tokenLimits = []
   const client = {
-    async complete({ text, prefill }) {
+    async complete({ text, prefill, maxTokens }) {
       prefills.push(prefill)
+      tokenLimits.push(maxTokens)
       return { text: text.replace(/忽然/g, '突然'), finishReason: 'stop', truncated: false }
     }
   }
@@ -287,6 +290,7 @@ test('整轮润色：rewrite3-27B 不发送 assistant 预填，遇 model_offline
   })
   assert.equal(okResult.status, 'ready')
   assert.deepEqual(prefills, [''])
+  assert.ok(tokenLimits[0] >= 2400, '推理改写模型需要给思考过程留足 maxTokens：' + tokenLimits[0])
 
   let fatalCalls = 0
   const offlineClient = {
@@ -370,25 +374,37 @@ test('预填：第一句做锚点，整段做锚点时取第一段', () => {
 test('设置：旧域名与旧模型自动迁移，自定义地址保留自定义模型', () => {
   const migratedHost = normalizeSettings({ baseURL: 'https://rewrite.revnovel.org', model: 'rewrite-v12-fp8', temperature: 0.6 })
   assert.equal(migratedHost.baseURL, 'https://revnovel.org/rw')
-  assert.equal(migratedHost.model, 'rewrite3-27B')
+  assert.equal(migratedHost.model, 'rewrite4-27B')
   assert.equal(migratedHost.temperature, 0.6)
 
   const migratedCloud = normalizeSettings({ baseURL: 'https://revnovel.org', model: 'deepseek-flash/rewrite3-27B', temperature: 0.6 })
   assert.equal(migratedCloud.baseURL, 'https://revnovel.org/rw')
-  assert.equal(migratedCloud.model, 'rewrite3-27B')
+  assert.equal(migratedCloud.model, 'rewrite4-27B')
+
+  const migratedCloudV4 = normalizeSettings({ baseURL: 'https://revnovel.org/rw', model: 'deepseek-v4-pro/rewrite4-27B', temperature: 0.6 })
+  assert.equal(migratedCloudV4.model, 'rewrite4-27B')
+
+  const migratedR3 = normalizeSettings({ baseURL: 'https://revnovel.org/rw', model: 'rewrite3-27B', temperature: 0.6 })
+  assert.equal(migratedR3.model, 'rewrite4-27B')
 
   const migratedV9 = normalizeSettings({ model: 'rewrite-v9-c600-nvfp4', temperature: 0.15 })
   assert.equal(migratedV9.baseURL, 'https://revnovel.org/rw')
-  assert.equal(migratedV9.model, 'rewrite3-27B')
+  assert.equal(migratedV9.model, 'rewrite4-27B')
   assert.equal(migratedV9.temperature, 0.6)
 
   const customTemperature = normalizeSettings({ model: 'rewrite-v9', temperature: 0.8 })
-  assert.equal(customTemperature.model, 'rewrite3-27B')
+  assert.equal(customTemperature.model, 'rewrite4-27B')
   assert.equal(customTemperature.temperature, 0.8)
+
+  const futureGen = normalizeSettings({ baseURL: 'https://revnovel.org/rw', model: 'rewrite5-27B', temperature: 0.6 })
+  assert.equal(futureGen.model, 'rewrite5-27B')
 
   const selfHostedV12 = normalizeSettings({ baseURL: 'http://127.0.0.1:8080', model: 'rewrite-v12-fp8', temperature: 0.6 })
   assert.equal(selfHostedV12.baseURL, 'http://127.0.0.1:8080')
   assert.equal(selfHostedV12.model, 'rewrite-v12-fp8')
+
+  const selfHostedR3 = normalizeSettings({ baseURL: 'http://127.0.0.1:8080', model: 'rewrite3-27B', temperature: 0.6 })
+  assert.equal(selfHostedR3.model, 'rewrite3-27B')
 
   const customModel = normalizeSettings({ model: 'my-rewrite', temperature: 0.1 })
   assert.equal(customModel.model, 'my-rewrite')
@@ -396,19 +412,29 @@ test('设置：旧域名与旧模型自动迁移，自定义地址保留自定�
 })
 
 
-// ── 校验阈值：rewrite3-27B 是降重改写模型，不能套「忠实润色」的阈值 ──
+// ── 校验阈值：rewrite3/rewrite4 是降重改写模型，不能套「忠实润色」的阈值 ──
 // 现场样本：410 字段落里的前 100 字 + 模型第 1 次尝试的实际输出。
 // 旧实现 recall 门槛 0.65 / precision 0.55，这段正常输出被判 off-topic 整段丢弃。
 const REWRITE_SAMPLE_IN = '雨停的时候，巷子里只剩水洼里碎掉的天光。林昭把伞收起来，甩了两下，水珠溅在灰墙上，留下几道深色的痕。他站在那扇掉了漆的铁门前，抬手敲了三下，没人应。第四下还没落下，门轴先叫了一声，向里开了一条缝，缝里'
 const REWRITE_SAMPLE_OUT = '雨停的时候，巷子里只剩下碎掉的天空。林昭把伞收起，甩了甩，一串水珠甩出去，打在灰墙上，洇开几道深色痕迹。他站在那扇掉了漆的铁门前，抬手敲了三下，门后静悄悄的，只有檐角的残雨滴进水洼。第四下还没落下，门轴先行吱呀一声，向里开了一条缝，缝里露出半张脸和一只警惕的眼睛。'
 
-test('校验阈值：按模型族给默认值，设置可以逐项覆盖', () => {
+test('模型代际识别与校验阈值：按模型族给默认值，设置可以逐项覆盖', () => {
+  assert.equal(isRewriteGenerationModel('rewrite3-27B'), true)
+  assert.equal(isRewriteGenerationModel('rewrite4-27B'), true)
+  assert.equal(isRewriteGenerationModel('rewrite5-32B'), true)
+  assert.equal(isRewriteGenerationModel('deepseek-flash/rewrite4-27B'), true)
+  assert.equal(isRewriteGenerationModel('rewrite-v12-fp8'), false)
+  assert.equal(isRewriteGenerationModel('rewrite-v9-c600-nvfp4'), false)
+  assert.equal(isRewriteGenerationModel('my-rewrite'), false)
+
   assert.deepEqual(resolveGates({ model: 'rewrite3-27B' }), { recallMin: 0.4, precisionMin: 0.3, ratioMax: 2.2 })
+  assert.deepEqual(resolveGates({ model: 'rewrite4-27B' }), { recallMin: 0.4, precisionMin: 0.3, ratioMax: 2.2 })
+  assert.deepEqual(resolveGates({ model: 'rewrite5-27B' }), { recallMin: 0.4, precisionMin: 0.3, ratioMax: 2.2 })
   assert.deepEqual(resolveGates({}), { recallMin: 0.4, precisionMin: 0.3, ratioMax: 2.2 })
   assert.deepEqual(resolveGates({ model: 'rewrite-v12-fp8' }), { recallMin: 0.65, precisionMin: 0.55, ratioMax: 1.45 })
   assert.deepEqual(resolveGates({ model: 'my-rewrite' }), { recallMin: 0.65, precisionMin: 0.55, ratioMax: 1.45 })
   assert.deepEqual(
-    resolveGates({ model: 'rewrite3-27B', recallMin: 0.55, precisionMin: '', ratioMax: '1.6' }),
+    resolveGates({ model: 'rewrite4-27B', recallMin: 0.55, precisionMin: '', ratioMax: '1.6' }),
     { recallMin: 0.55, precisionMin: 0.3, ratioMax: 1.6 }
   )
   // 面板传空字符串 = 用自动值；越界值夹紧。
@@ -418,8 +444,8 @@ test('校验阈值：按模型族给默认值，设置可以逐项覆盖', () =>
   assert.equal(normalizeSettings({ ratioMax: 0.2 }).ratioMax, 1.1)
 })
 
-test('校验：rewrite3-27B 的正常改写不再被判 off-topic', () => {
-  const result = validateRewrite(REWRITE_SAMPLE_IN, REWRITE_SAMPLE_OUT)
+test('校验：rewrite4-27B 的正常改写不再被判 off-topic', () => {
+  const result = validateRewrite(REWRITE_SAMPLE_IN, REWRITE_SAMPLE_OUT, { gates: resolveGates({ model: 'rewrite4-27B' }) })
   assert.equal(result.ok, true, JSON.stringify(result))
   assert.ok(result.recall > 0.6 && result.recall < 0.8, 'recall = ' + result.recall)
 })
@@ -440,7 +466,7 @@ test('校验：联合判定——单道偏低不否决，两道同时偏低才�
 
 test('校验：长度上限按模型族分开，输出超过软上限 1.5 倍直接判失败', () => {
   const long = NARRATION + '\n\n' + '雨声一直没有停，她把窗子关上，坐回椅子上。'.repeat(30)
-  const rewrite = validateRewrite(NARRATION, long, { gates: resolveGates({ model: 'rewrite3-27B' }) })
+  const rewrite = validateRewrite(NARRATION, long, { gates: resolveGates({ model: 'rewrite4-27B' }) })
   assert.equal(rewrite.ok, false)
   assert.equal(rewrite.reason, 'too-long')
   const faithful = validateRewrite(NARRATION, long, { gates: resolveGates({ model: 'rewrite-v12-fp8' }) })
